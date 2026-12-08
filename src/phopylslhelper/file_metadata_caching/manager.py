@@ -19,7 +19,7 @@ class BaseFileMetadataManager:
         from phopylslhelper.file_metadata_caching.video_metadata import VideoMetadataParser
         from phopylslhelper.file_metadata_caching.file_metadata import BaseFileMetadataParser
 
-        video_manager: BaseFileMetadataManager = BaseFileMetadataManager(parse_folders=[Path("M:/ScreenRecordings/EyeTrackerVR_Recordings"), Path("M:/ScreenRecordings/REC_continuous_video_recorder")],
+        video_manager: BaseFileMetadataManager = BaseFileMetadataManager(parse_folders=[Path("I:/ScreenRecordings/REC_continuous_video_recorder"), Path("M:/ScreenRecordings/EyeTrackerVR_Recordings"), Path("M:/ScreenRecordings/REC_continuous_video_recorder")],
                                                                         parsers={'video': VideoMetadataParser},
         )
         video_manager.metadata_df
