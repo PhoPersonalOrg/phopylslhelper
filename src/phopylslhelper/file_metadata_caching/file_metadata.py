@@ -1,5 +1,6 @@
 import math
 import re
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import List, Optional, Dict, Any
@@ -292,7 +293,9 @@ class BaseFileMetadataParser:
             ## END for idx, row in cached_df.iterrows()...
 
         results = []
-        for file_path in files:
+        for file_idx, file_path in enumerate(files):
+            if file_idx and file_idx % 20 == 0:
+                time.sleep(0)
             resolved_path = str(file_path.resolve())
             use_cached = False
             if use_cache and not force_rebuild and resolved_path in cached_by_path:
@@ -324,7 +327,7 @@ class BaseFileMetadataParser:
                 # Build result row: path_column, start_datetime_column, end_datetime_column, **metadata, cache_file_size, cache_file_mtime
                 result = {path_column: resolved_path, start_datetime_column: start_datetime, end_datetime_column: end_datetime, **metadata_for_row, 'cache_file_size': file_metadata['file_size'], 'cache_file_mtime': file_metadata['file_mtime']}
                 results.append(result)
-        ## END for file_path in files...
+        ## END for file_idx, file_path in enumerate(files)...
 
         if not results:
             # No valid files found - clear cache if it exists
