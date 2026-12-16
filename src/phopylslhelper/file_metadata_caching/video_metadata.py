@@ -1,3 +1,4 @@
+import logging
 import re
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -6,6 +7,8 @@ from typing import List, Optional, Dict, Any
 import pandas as pd
 from attrs import define
 from phopylslhelper.file_metadata_caching.file_metadata import BaseFileMetadataParser
+
+logger = logging.getLogger(__name__)
 
 
 @define(slots=False)
@@ -95,18 +98,24 @@ class VideoMetadataParser(BaseFileMetadataParser):
     @classmethod
     def extract_video_metadata(cls, video_path: Path) -> Optional[Dict[str, Any]]:
         """
-        Extract metadata from a video file using cv2.VideoCapture.
+        Extract metadata from a video file, preferring PyAV (container timestamps; correct for variable-frame-rate / AV1 MKV screen
+        captures) and falling back to cv2.VideoCapture.
 
         Returns:
-            Dictionary with video metadata or None if extraction fails.
+            Dictionary with video metadata (including ``video_codec`` and ``video_is_vfr`` when PyAV succeeds) or None if extraction fails.
         """
+        video_path = Path(video_path)
+        meta = cls._extract_video_metadata_pyav(video_path)
+        if meta is not None:
+            return meta
         try:
             import cv2
         except ImportError:
-            raise ImportError("Video metadata extraction requires opencv-python. Install with: pip install opencv-python or pip install phopylslhelper[video]")
+            raise ImportError("Video metadata extraction requires opencv-python (or av). Install with: pip install phopylslhelper[video]")
         try:
             cap = cv2.VideoCapture(str(video_path))
             if not cap.isOpened():
+                logger.warning("Skipping video (neither PyAV nor OpenCV could open it): %s", video_path)
                 return None
             num_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
             fps = cap.get(cv2.CAP_PROP_FPS)
@@ -115,8 +124,42 @@ class VideoMetadataParser(BaseFileMetadataParser):
             duration = num_frames / fps if fps > 0 else 0.0
             file_size = video_path.stat().st_size
             cap.release()
-            return {'video_num_frames': num_frames, 'video_fps': fps, 'video_width': width, 'video_height': height, 'video_duration': duration, 'video_file_size': file_size}
-        except Exception:
+            return {'video_num_frames': num_frames, 'video_fps': fps, 'video_width': width, 'video_height': height, 'video_duration': duration, 'video_file_size': file_size, 'video_codec': None, 'video_is_vfr': None}
+        except Exception as exc:
+            logger.warning("Skipping video (metadata extraction failed): %s (%s)", video_path, exc)
+            return None
+
+
+    @classmethod
+    def _extract_video_metadata_pyav(cls, video_path: Path) -> Optional[Dict[str, Any]]:
+        """PyAV metadata from container headers (no decoding). Returns None if PyAV is unavailable or the duration is unknown."""
+        try:
+            import av
+        except ImportError:
+            return None
+        try:
+            with av.open(str(video_path)) as container:
+                if not container.streams.video:
+                    return None
+                stream = container.streams.video[0]
+                duration: Optional[float] = None
+                if stream.duration is not None and stream.time_base is not None:
+                    duration = float(stream.duration * stream.time_base)
+                elif container.duration is not None:
+                    duration = float(container.duration) / 1_000_000.0
+                if duration is None or duration <= 0:
+                    return None
+                avg_fps = float(stream.average_rate) if stream.average_rate else None
+                guessed = float(stream.guessed_rate) if getattr(stream, 'guessed_rate', None) else None
+                is_vfr: Optional[bool] = None
+                if avg_fps and guessed:
+                    is_vfr = abs(avg_fps - guessed) > (0.01 * guessed)
+                num_frames = int(stream.frames) if stream.frames else (int(round(duration * avg_fps)) if avg_fps else 0)
+                fps = avg_fps if avg_fps else ((num_frames / duration) if num_frames > 0 else 0.0)
+                cc = stream.codec_context
+                return {'video_num_frames': num_frames, 'video_fps': fps, 'video_width': int(cc.width), 'video_height': int(cc.height), 'video_duration': duration, 'video_file_size': video_path.stat().st_size, 'video_codec': str(cc.name), 'video_is_vfr': is_vfr}
+        except Exception as exc:
+            logger.debug("PyAV metadata failed for %s: %s", video_path, exc)
             return None
 
 

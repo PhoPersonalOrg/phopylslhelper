@@ -282,6 +282,18 @@ class DateTimeHelpers:
 
 
     @classmethod
+    def format_time_of_day_12h(cls, dt: Union[datetime, pd.Timestamp], include_seconds: bool = False, include_millis: bool = False) -> str:
+        """Format a time-of-day compactly in 12-hour form with an a/p suffix, e.g. "8:55a", "11:50p", "5:13:12p", "5:13:12.478p"."""
+        hour12 = (dt.hour % 12) or 12
+        out = f"{hour12}:{dt.minute:02d}"
+        if include_seconds or include_millis:
+            out += f":{dt.second:02d}"
+        if include_millis:
+            out += f".{dt.microsecond // 1000:03d}"
+        return out + ("a" if dt.hour < 12 else "p")
+
+
+    @classmethod
     def get_reference_datetime_from_xdf_header(cls, file_header: dict) -> Optional[datetime]:
         """Extract reference datetime from XDF file header.
         
@@ -462,6 +474,7 @@ unix_timestamp_to_datetime = DateTimeHelpers.unix_timestamp_to_datetime
 datetime_to_float = DateTimeHelpers.datetime_to_float
 float_to_datetime = DateTimeHelpers.float_to_datetime
 format_seconds_as_hhmmss = DateTimeHelpers.format_seconds_as_hhmmss
+format_time_of_day_12h = DateTimeHelpers.format_time_of_day_12h
 get_reference_datetime_from_xdf_header = DateTimeHelpers.get_reference_datetime_from_xdf_header
 get_earliest_reference_datetime = DateTimeHelpers.get_earliest_reference_datetime
 _normalize_datetime_to_utc_naive = DateTimeHelpers._normalize_datetime_to_utc_naive
